@@ -1,0 +1,104 @@
+name: QualityFlow CI
+on:
+  push:
+    branches: [main, develop]
+    paths: ['apps/**', 'scripts/**', '.github/**', 'package*.json', '*config.js']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      coverage-threshold:
+        description: Minimum line coverage
+        type: number
+        default: 80
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-environment
+      - name: Generate ESLint report
+        run: |
+          mkdir -p reports
+          ./node_modules/.bin/eslint apps scripts .github/actions/quality-gate/index.js -f json > reports/eslint.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: lint-report, path: reports/eslint.json, if-no-files-found: error }
+  unit:
+    uses: ./.github/workflows/reusable-test.yml
+    with: { suite: coverage }
+  integration:
+    uses: ./.github/workflows/reusable-test.yml
+    with: { suite: integration }
+  component:
+    uses: ./.github/workflows/reusable-test.yml
+    with: { suite: component }
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-environment
+      - name: Dependency audit
+        run: |
+          mkdir -p reports
+          npm audit --json > reports/audit.json || true
+          node -e "const r=require('./reports/audit.json');if(!r.metadata?.vulnerabilities)process.exit(1)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: security-report, path: reports/audit.json, if-no-files-found: error }
+  quality-gate:
+    needs: [lint, unit, integration, component, security]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-environment
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '*-report'
+          path: reports
+          merge-multiple: true
+      - run: npm run build:action
+      - uses: ./.github/actions/quality-gate
+        with:
+          minimum-coverage: ${{ inputs.coverage-threshold || 80 }}
+  build:
+    needs: quality-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-environment
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-build-${{ github.sha }}
+          path: |
+            apps/dashboard/dist/
+            apps/demo-app/dist/
+          if-no-files-found: error
+  outcome-summary:
+    if: always()
+    needs: [lint, unit, integration, component, security, quality-gate, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain failed jobs
+        if: failure()
+        run: echo 'A required check failed. Inspect the failing job and its artifacts.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Explain cancellation
+        if: cancelled()
+        run: echo 'This run was cancelled by a newer CI run or a user.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Summarize all outcomes
+        if: always()
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          echo '## Job outcomes' >> "$GITHUB_STEP_SUMMARY"
+          node -e "const n=JSON.parse(process.env.NEEDS_JSON);for(const [name,value] of Object.entries(n))console.log(name+': '+value.result)" >> "$GITHUB_STEP_SUMMARY"

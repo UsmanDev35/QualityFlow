@@ -1,0 +1,1 @@
+npm run secrets:staged && npx --no-install lint-staged

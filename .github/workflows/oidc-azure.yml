@@ -1,0 +1,25 @@
+name: Azure OIDC connection check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  azure-identity:
+    if: vars.ENABLE_AZURE_OIDC == 'true'
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Request short-lived token and authenticate to configured Azure tenant
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$AZURE_CLIENT_ID" && test -n "$AZURE_TENANT_ID"
+          token_json=$(curl --fail --silent --show-error -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange")
+          token=$(TOKEN_JSON="$token_json" node -e "process.stdout.write(JSON.parse(process.env.TOKEN_JSON).value)")
+          az login --service-principal --username "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" --federated-token "$token" --output none
+          echo 'Azure federated identity authenticated; no resources deployed.' >> "$GITHUB_STEP_SUMMARY"

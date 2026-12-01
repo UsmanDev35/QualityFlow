@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+reports
+data
+package-lock.json
+apps/*/package-lock.json
+apps/*/public
+apps/*/src/assets

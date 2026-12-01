@@ -1,0 +1,28 @@
+name: Compatibility matrix
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['22', '24']
+        exclude:
+          - { os: windows-latest, node: '22' }
+        include:
+          - { os: ubuntu-latest, node: '24', label: primary }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-environment
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm run test:unit
+      - run: npm run build

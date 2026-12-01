@@ -1,0 +1,15 @@
+name: Isolated self-hosted runner demo
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated:
+    if: vars.ENABLE_SELF_HOSTED_DEMO == 'true'
+    runs-on: [self-hosted, linux, qualityflow-isolated]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: node --version && git status --short
+      - run: echo 'Executed on an explicitly configured isolated runner.' >> "$GITHUB_STEP_SUMMARY"

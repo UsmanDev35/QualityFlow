@@ -1,0 +1,25 @@
+name: QualityFlow Quality Gate
+description: Fail closed when required test, coverage, lint or dependency security reports do not satisfy policy.
+inputs:
+  minimum-coverage:
+    description: Minimum line coverage percent
+    required: false
+    default: '80'
+  maximum-lint-errors:
+    description: Maximum ESLint errors
+    required: false
+    default: '0'
+  maximum-failed-tests:
+    description: Maximum failed tests
+    required: false
+    default: '0'
+  maximum-high-vulnerabilities:
+    description: Maximum high and critical dependency vulnerabilities
+    required: false
+    default: '0'
+outputs:
+  status:
+    description: passed or failed
+runs:
+  using: node24
+  main: dist/index.js

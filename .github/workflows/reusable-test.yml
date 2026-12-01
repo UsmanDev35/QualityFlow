@@ -1,0 +1,70 @@
+name: Reusable tests
+on:
+  workflow_call:
+    inputs:
+      suite:
+        required: true
+        type: string
+      node-version:
+        required: false
+        type: string
+        default: '24'
+    outputs:
+      suite-status:
+        description: Passed suite
+        value: ${{ jobs.test.outputs.suite-status }}
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Test suite
+        required: true
+        type: choice
+        options: [unit, integration, component, coverage]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: qualityflow_test
+          POSTGRES_USER: qualityflow
+          POSTGRES_PASSWORD: local_test_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qualityflow -d qualityflow_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: ${{ inputs.suite == 'integration' && 'postgresql://qualityflow:local_test_only@127.0.0.1:5432/qualityflow_test' || '' }}
+    outputs:
+      suite-status: ${{ steps.result.outputs.status }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-environment
+        with:
+          node-version: ${{ inputs.node-version || '24' }}
+      - name: Run allowlisted suite
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: |
+          case "$SUITE" in
+            unit|integration|component) npm run "test:$SUITE" ;;
+            coverage) npm run test:report ;;
+            *) echo 'Unsupported suite' >&2; exit 2 ;;
+          esac
+      - id: result
+        if: success()
+        run: echo 'status=passed' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && inputs.suite == 'coverage'
+        with:
+          name: coverage-report
+          path: |
+            reports/vitest.json
+            reports/coverage/
+          if-no-files-found: error

@@ -1,0 +1,35 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import App from './App.jsx'
+
+beforeEach(() => {
+  globalThis.fetch = vi.fn(async (_url, options) => {
+    if (options?.method === 'POST') return { ok: true, json: async () => ({ data: { id: '1' } }) }
+    return { ok: true, json: async () => ({ data: [] }) }
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('Task Manager', () => {
+  it('renders an empty state from an actual API response', async () => {
+    render(<App />)
+    expect(await screen.findByText(/No tasks match your filters/)).toBeTruthy()
+  })
+  it('submits a task with the entered title', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.type(screen.getByPlaceholderText(/Review CI pipeline/), 'Review tests')
+    await user.click(screen.getByRole('button', { name: 'Create task' }))
+    await waitFor(() =>
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        '/api/tasks',
+        expect.objectContaining({ method: 'POST', body: expect.stringContaining('Review tests') }),
+      ),
+    )
+  })
+})

@@ -1,0 +1,30 @@
+name: Database integration
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['apps/api/**', '.github/workflows/integration-tests.yml', 'package*.json']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: qualityflow_test
+          POSTGRES_USER: qualityflow
+          POSTGRES_PASSWORD: local_test_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qualityflow -d qualityflow_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql://qualityflow:local_test_only@127.0.0.1:5432/qualityflow_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup-environment
+      - run: npm run test:integration
