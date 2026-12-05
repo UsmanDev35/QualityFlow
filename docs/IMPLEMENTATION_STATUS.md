@@ -1,5 +1,9 @@
 # QualityFlow implementation status - 1 December 2026
 
+## Quality-gate action module-format fix (5 December 2026)
+
+Confirmed that `ncc` emits the custom action bundle as ESM under the root module configuration, while the packager previously marked its output as CommonJS. The package metadata now declares ESM. CI builds the bundle after checkout and report download, runs `npm run test:action`, then invokes the action. Starting with the generated `dist` directory absent, `npm run build:action` and `npm run test:action` passed under Node 24.13.0; the regression tests exercised passing and failing controlled reports, output, and job summary. `npm run test:unit` passed 8/8 tests; `actionlint .github/workflows/ci.yml`, targeted ESLint, and Prettier checks passed. No remote rerun has been performed; commit and push require user approval.
+
 ## Final first-push review (1 December 2026)
 
 User-verified in normal PowerShell: npm audit reports zero vulnerabilities; Gitleaks reports no leaks; Trivy production and development dependency scans report zero vulnerabilities; actionlint exits zero with the custom runner-label configuration; all four quality checks pass; PostgreSQL 17 isolated container test passes, with three integration tests passing and the complete suite reporting 13 passed, zero failed, zero skipped. The temporary database container was stopped and removed. These are user-reported local results, not GitHub Actions results.

@@ -66,6 +66,7 @@ jobs:
           path: reports
           merge-multiple: true
       - run: npm run build:action
+      - run: npm run test:action
       - uses: ./.github/actions/quality-gate
         with:
           minimum-coverage: ${{ inputs.coverage-threshold || 80 }}

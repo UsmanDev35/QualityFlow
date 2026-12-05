@@ -24,6 +24,7 @@
     "build": "npm run build --workspaces --if-present",
     "quality:check": "node scripts/run-quality.js",
     "build:action": "ncc build .github/actions/quality-gate/index.js --no-cache --out .github/actions/quality-gate/dist && node scripts/action-package.js",
+    "test:action": "node --test scripts/quality-action.test.js",
     "secrets:staged": "node scripts/check-secrets.js",
     "prepare": "husky"
   },
