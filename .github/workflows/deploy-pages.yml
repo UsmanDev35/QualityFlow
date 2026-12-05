@@ -1,0 +1,61 @@
+name: Deploy Task Manager to Pages
+
+# To request a deployment manually, dispatch QualityFlow CI on main.
+# A Pages deployment follows only a successful CI run on main after explicit opt-in.
+on:
+  workflow_run:
+    workflows: [QualityFlow CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualityflow-pages
+  cancel-in-progress: false
+
+jobs:
+  build-pages:
+    if: >-
+      vars.ENABLE_PAGES_DEPLOYMENT == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the exact CI-tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-environment
+      - name: Build Task Manager static preview
+        env:
+          VITE_PAGES_DEMO: 'true'
+        run: npm run build --workspace=apps/demo-app
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: apps/demo-app/dist
+
+  deploy:
+    needs: build-pages
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write # GitHub Pages requires this for its deployment handshake.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy artifact to Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+      - name: Report deployment URL
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          echo "Task Manager static preview: $SITE_URL" >> "$GITHUB_STEP_SUMMARY"

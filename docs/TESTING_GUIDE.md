@@ -13,6 +13,8 @@ QualityFlow uses Vitest, Supertest and React Testing Library for automated unit,
 
 The PostgreSQL integration test uses `TEST_DATABASE_URL` and should target a disposable database or CI service container. Never point it at a shared or production database.
 
+The Task Manager component suite also checks the GitHub Pages build mode: it must display the static preview label, disable task creation and make no API request. Ordinary local mode continues to use the Express API for CRUD. The Pages site cannot be used for an end-to-end CRUD demonstration.
+
 Positive tests check accepted data. Negative tests check rejection of malformed data. Boundary tests exercise exact size and date limits. Unit tests isolate validation logic; API tests exercise routes and persistence; component tests exercise UI behavior. Coverage records executed code paths and does not prove correctness by itself.
 
 For a failure demonstration, work in a disposable branch: alter a validation boundary and run its focused test, then restore the intended behavior. For pipeline cycle detection, introduce a dependency cycle in the builder; the YAML generator rejects it. Missing quality reports must cause the quality gate to fail closed.

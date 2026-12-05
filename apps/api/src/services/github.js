@@ -44,21 +44,25 @@ export async function jobs(runId) {
     run_id: runId,
     per_page: 100,
   })
-  return data.jobs.map(({ id, name, status, conclusion, started_at, completed_at, steps }) => ({
-    id,
-    name,
-    status,
-    conclusion,
-    startedAt: started_at,
-    completedAt: completed_at,
-    steps:
-      steps?.map(({ name: step, status: state, conclusion: result, number }) => ({
-        name: step,
-        status: state,
-        conclusion: result,
-        number,
-      })) || [],
-  }))
+  return data.jobs.map(
+    ({ id, name, status, conclusion, started_at, completed_at, runner_name, runner_group_name, steps }) => ({
+      id,
+      name,
+      status,
+      conclusion,
+      startedAt: started_at,
+      completedAt: completed_at,
+      runnerName: runner_name,
+      runnerGroupName: runner_group_name,
+      steps:
+        steps?.map(({ name: step, status: state, conclusion: result, number }) => ({
+          name: step,
+          status: state,
+          conclusion: result,
+          number,
+        })) || [],
+    }),
+  )
 }
 export async function runDetails(runId) {
   const { data } = await octokit.rest.actions.getWorkflowRun({ owner, repo, run_id: runId })

@@ -6,11 +6,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      coverage-threshold:
-        description: Minimum line coverage
-        type: number
-        default: 80
 permissions:
   contents: read
 concurrency:
@@ -69,7 +64,7 @@ jobs:
       - run: npm run test:action
       - uses: ./.github/actions/quality-gate
         with:
-          minimum-coverage: ${{ inputs.coverage-threshold || 80 }}
+          minimum-coverage: 80
   build:
     needs: quality-gate
     runs-on: ubuntu-latest

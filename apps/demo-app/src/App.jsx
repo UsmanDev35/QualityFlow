@@ -3,6 +3,7 @@ import './App.css'
 
 const blank = { title: '', priority: 'medium', dueDate: '' }
 export default function App() {
+  const staticPreview = import.meta.env.VITE_PAGES_DEMO === 'true'
   const [tasks, setTasks] = useState([])
   const [form, setForm] = useState(blank)
   const [editing, setEditing] = useState(null)
@@ -11,6 +12,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function load() {
+    if (staticPreview) return
     setBusy(true)
     try {
       const response = await fetch('/api/tasks')
@@ -24,6 +26,7 @@ export default function App() {
     }
   }
   useEffect(() => {
+    if (staticPreview) return
     let active = true
     fetch('/api/tasks')
       .then((response) =>
@@ -44,8 +47,9 @@ export default function App() {
     return () => {
       active = false
     }
-  }, [])
+  }, [staticPreview])
   async function request(path, method, body) {
+    if (staticPreview) return false
     setBusy(true)
     try {
       const response = await fetch(path, {
@@ -94,7 +98,7 @@ export default function App() {
           <strong>QualityFlow</strong>
           <small>Task Manager · Testing target</small>
         </div>
-        <a href="http://127.0.0.1:5173">Open dashboard ↗</a>
+        {!staticPreview && <a href="http://127.0.0.1:5173">Open dashboard ↗</a>}
       </header>
       <section className="page-heading">
         <div>
@@ -104,6 +108,15 @@ export default function App() {
         </div>
         <span className="count">{tasks.length} total tasks</span>
       </section>
+      {staticPreview && (
+        <section className="panel" role="status">
+          <strong>Static GitHub Pages preview</strong>
+          <p>
+            Live tasks and editing require the local Express API. Run the apps locally to demonstrate CRUD and
+            the dashboard.
+          </p>
+        </section>
+      )}
       <div className="columns">
         <section className="panel">
           <h2>{editing ? 'Edit task' : 'Add a task'}</h2>
@@ -138,7 +151,7 @@ export default function App() {
                 onChange={(event) => setForm({ ...form, dueDate: event.target.value })}
               />
             </label>
-            <button disabled={busy} type="submit">
+            <button disabled={busy || staticPreview} type="submit">
               {editing ? 'Save changes' : 'Create task'}
             </button>
             {editing && (
@@ -185,7 +198,7 @@ export default function App() {
             </p>
           )}
           {busy && <p className="muted">Loading…</p>}
-          {!busy && shown.length === 0 && (
+          {!busy && shown.length === 0 && !staticPreview && (
             <div className="empty">No tasks match your filters. Add a task to get started.</div>
           )}
           <ul className="tasks">

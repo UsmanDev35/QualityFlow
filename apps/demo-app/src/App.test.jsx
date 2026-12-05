@@ -13,6 +13,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
 describe('Task Manager', () => {
@@ -31,5 +32,12 @@ describe('Task Manager', () => {
         expect.objectContaining({ method: 'POST', body: expect.stringContaining('Review tests') }),
       ),
     )
+  })
+  it('labels the Pages build as a static preview and does not request or create tasks', async () => {
+    vi.stubEnv('VITE_PAGES_DEMO', 'true')
+    render(<App />)
+    expect(screen.getByText('Static GitHub Pages preview')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Create task' }).disabled).toBe(true)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 })
