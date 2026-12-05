@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "@actions/core": "^1.11.0",
-    "@commitlint/cli": "^20.0.0",
+    "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^20.0.0",
     "@eslint/js": "^10.0.0",
     "@testing-library/jest-dom": "^6.0.0",
