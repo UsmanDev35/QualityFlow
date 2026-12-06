@@ -7,7 +7,7 @@ export function validateTask(input, existing = {}) {
   const dueDate = input.dueDate === undefined ? (existing.dueDate ?? null) : input.dueDate
   const completed = input.completed === undefined ? (existing.completed ?? false) : input.completed
   if (typeof title !== 'string' || title.trim().length < 3 || title.trim().length > 100)
-    errors.title = 'Title must contain 3 to 100 characters.'
+    errors.title = 'Title must contain 3 to 100 characters after trimming whitespace.'
   if (!priorities.has(priority)) errors.priority = 'Priority must be low, medium, or high.'
   if (
     dueDate !== null &&
