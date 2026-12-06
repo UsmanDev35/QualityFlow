@@ -104,10 +104,16 @@ function installConnectedApi() {
   )
 }
 
-beforeEach(installConnectedApi)
+beforeEach(() => {
+  localStorage.removeItem('qualityflow-theme')
+  installConnectedApi()
+})
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  localStorage.removeItem('qualityflow-theme')
+  delete document.documentElement.dataset.theme
+  document.documentElement.style.colorScheme = ''
 })
 
 describe('QualityFlow dashboard integration', () => {
@@ -116,7 +122,15 @@ describe('QualityFlow dashboard integration', () => {
     render(<App />)
 
     expect((await screen.findAllByText('UsmanDev35/QualityFlow')).length).toBeGreaterThan(0)
-    await user.click(screen.getByRole('button', { name: 'View details for QualityFlow CI' }))
+    const viewButton = screen.getByRole('button', { name: 'View details for QualityFlow CI' })
+    const runRow = viewButton.closest('tr')
+    await user.click(viewButton)
+
+    const detailRow = runRow.nextElementSibling
+    expect(detailRow.classList.contains('run-detail-row')).toBe(true)
+    expect(detailRow.querySelector('td').colSpan).toBe(7)
+    expect(runRow.textContent).toMatch(/Dec 5, 2026/)
+    expect(runRow.textContent).toMatch(/AM|PM/)
 
     expect(await screen.findByText('GitHub Actions 14')).toBeTruthy()
     await user.click(screen.getByText('2 steps'))
@@ -125,6 +139,22 @@ describe('QualityFlow dashboard integration', () => {
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/runs/110')
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/runs/110/jobs')
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/runs/110/artifacts')
+    await user.click(screen.getByRole('button', { name: 'Hide details for QualityFlow CI' }))
+    expect(runRow.nextElementSibling?.classList.contains('run-detail-row')).toBe(false)
+  }, 15000)
+
+  it('switches between light and dark palettes and remembers the selection', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    expect(document.documentElement.dataset.theme).toBe('light')
+    await user.click(screen.getByRole('button', { name: 'Switch to dark mode' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('qualityflow-theme')).toBe('dark')
+    cleanup()
+    render(<App />)
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    await user.click(screen.getByRole('button', { name: 'Switch to light mode' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
   }, 15000)
 
   it('sends allowlisted dispatch inputs and operator-authorized run actions', async () => {

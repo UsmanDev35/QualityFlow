@@ -1,6 +1,10 @@
 # QualityFlow implementation status
 
-Updated 5 December 2026. This is the current status; earlier first-push notes, removed Playwright work and historical environment failures have been consolidated here.
+## Dashboard usability update (6 December 2026)
+
+Workflow run details now expand immediately below the selected run, with jobs, steps, runners and artifacts in the same table context. The detail button reports its expanded state and closes the row when clicked again. The dashboard now has an accessible light/dark toggle; the chosen palette is saved locally and applies to navigation, cards, forms, tables and the pipeline builder. Focused dashboard tests passed 4/4, ESLint passed and the dashboard production build passed. An in-app browser could not reach the local dev server from this session, so final visual verification in the user's running dashboard remains a manual check. No remote workflow or repository setting was changed.
+
+The remaining sections summarize verification through 5 December 2026. Earlier first-push notes, removed Playwright work and historical environment failures have been consolidated here.
 
 ## Project scope
 
