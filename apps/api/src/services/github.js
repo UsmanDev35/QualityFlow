@@ -21,11 +21,67 @@ export async function workflows() {
     url: html_url,
   }))
 }
-export async function runs() {
-  const { data } = await octokit.rest.actions.listWorkflowRunsForRepo({ owner, repo, per_page: 30 })
-  return data.workflow_runs.map(
-    ({ id, name, status, conclusion, head_branch, head_sha, created_at, updated_at, html_url }) => ({
+function pageInfo(headers, page, items) {
+  return { page, hasNext: /rel="next"/.test(headers.link || ''), count: items.length }
+}
+export async function branches(page = 1) {
+  const { data, headers } = await octokit.rest.repos.listBranches({ owner, repo, per_page: 100, page })
+  const { data: repository } = page === 1 ? await octokit.rest.repos.get({ owner, repo }) : { data: null }
+  const items = data.map(({ name, commit }) => ({ name, sha: commit.sha }))
+  if (repository?.default_branch && !items.some((item) => item.name === repository.default_branch)) {
+    items.unshift({ name: repository.default_branch, sha: '' })
+  }
+  return {
+    items,
+    defaultBranch: repository?.default_branch,
+    ...pageInfo(headers, page, data),
+  }
+}
+export async function commits(branch, page = 1) {
+  const { data, headers } = await octokit.rest.repos.listCommits({
+    owner,
+    repo,
+    sha: branch,
+    per_page: 100,
+    page,
+  })
+  return {
+    items: data.map(({ sha, commit, html_url }) => ({
+      sha,
+      shortSha: sha.slice(0, 7),
+      message: commit.message.split('\n')[0],
+      date: commit.author?.date || commit.committer?.date,
+      url: html_url,
+    })),
+    ...pageInfo(headers, page, data),
+  }
+}
+export async function runs({ branch, headSha, status, page = 1, workflowId } = {}) {
+  const { data, headers } = await octokit.rest.actions.listWorkflowRunsForRepo({
+    owner,
+    repo,
+    ...(branch && { branch }),
+    ...(headSha && { head_sha: headSha }),
+    ...(status && status !== 'all' && { status }),
+    ...(workflowId && { workflow_id: workflowId }),
+    per_page: 100,
+    page,
+  })
+  const items = data.workflow_runs.map(
+    ({
       id,
+      workflow_id,
+      name,
+      status,
+      conclusion,
+      head_branch,
+      head_sha,
+      created_at,
+      updated_at,
+      html_url,
+    }) => ({
+      id,
+      workflowId: workflow_id,
       name,
       status,
       conclusion,
@@ -36,6 +92,7 @@ export async function runs() {
       url: html_url,
     }),
   )
+  return { items, totalCount: data.total_count, ...pageInfo(headers, page, items) }
 }
 export async function jobs(runId) {
   const { data } = await octokit.rest.actions.listJobsForWorkflowRun({

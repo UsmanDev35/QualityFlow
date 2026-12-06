@@ -566,6 +566,65 @@ details summary {
 .pipeline-canvas .react-flow__edge-path {
   stroke: var(--accent);
 }
+.workflow-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 14px;
+  margin: 18px 0 8px;
+}
+.workflow-filters label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.workflow-filters select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+.selected-commit {
+  overflow-wrap: anywhere;
+}
+.workflow-table {
+  min-width: 850px;
+}
+.workflow-actions,
+.workflow-pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.workflow-pagination {
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.history-row > td {
+  background: var(--surface-soft);
+}
+.history-row ul {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.history-row li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.history-row li > span {
+  flex: 1 1 360px;
+}
 .dispatch-form input,
 .dispatch-form select,
 .operator-key input {
@@ -593,5 +652,10 @@ details summary:focus-visible {
   }
   .run-details {
     padding: 14px 10px;
+  }
+}
+@media (max-width: 760px) {
+  .workflow-filters {
+    grid-template-columns: 1fr;
   }
 }

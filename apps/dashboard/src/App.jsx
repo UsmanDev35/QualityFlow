@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import PipelineBuilder from './components/PipelineBuilder.jsx'
-import RunDetails from './components/RunDetails.jsx'
+import WorkflowRuns from './components/WorkflowRuns.jsx'
 
 async function read(path) {
   const response = await fetch(path)
@@ -68,7 +68,6 @@ export default function App() {
   const [health, setHealth] = useState('Checking')
   const [connection, setConnection] = useState(null)
   const [workflows, setWorkflows] = useState([])
-  const [runs, setRuns] = useState([])
   const [git, setGit] = useState(null)
   const [quality, setQuality] = useState(null)
   const [releases, setReleases] = useState([])
@@ -77,7 +76,6 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [operatorKey, setOperatorKey] = useState('')
   const [selectedWorkflow, setSelectedWorkflow] = useState('')
-  const [selectedRunId, setSelectedRunId] = useState('')
   const [suite, setSuite] = useState('unit')
   const [pendingAction, setPendingAction] = useState(false)
   const [message, setMessage] = useState(null)
@@ -128,9 +126,8 @@ export default function App() {
         else nextIssues.quality = messageOf(qualityResult.reason)
 
         if (remote?.connected) {
-          const [workflowResult, runResult, releaseResult, deploymentResult] = await Promise.allSettled([
+          const [workflowResult, releaseResult, deploymentResult] = await Promise.allSettled([
             read('/api/workflows'),
-            read('/api/runs'),
             read('/api/releases'),
             read('/api/deployments'),
           ])
@@ -138,15 +135,12 @@ export default function App() {
 
           if (workflowResult.status === 'fulfilled') setWorkflows(workflowResult.value)
           else nextIssues.workflows = messageOf(workflowResult.reason)
-          if (runResult.status === 'fulfilled') setRuns(runResult.value)
-          else nextIssues.runs = messageOf(runResult.reason)
           if (releaseResult.status === 'fulfilled') setReleases(releaseResult.value)
           else nextIssues.releases = messageOf(releaseResult.reason)
           if (deploymentResult.status === 'fulfilled') setDeployments(deploymentResult.value)
           else nextIssues.deployments = messageOf(deploymentResult.reason)
         } else {
           setWorkflows([])
-          setRuns([])
           setReleases([])
           setDeployments([])
         }
@@ -346,105 +340,18 @@ export default function App() {
             </div>
             {connection?.connected ? (
               <>
-                {issues.runs && (
-                  <p role="alert" className="error">
-                    Workflow runs: {issues.runs}
-                  </p>
-                )}
-                {loading && runs.length === 0 ? (
-                  <p className="muted">Loading workflow runs…</p>
-                ) : runs.length > 0 ? (
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Workflow run</th>
-                          <th>Status</th>
-                          <th>Conclusion</th>
-                          <th>Branch</th>
-                          <th>Started</th>
-                          <th>Inspect</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {runs.map((run) => {
-                          const cancellable = [
-                            'queued',
-                            'in_progress',
-                            'requested',
-                            'waiting',
-                            'pending',
-                          ].includes(run.status)
-                          const actionable = run.status === 'completed' || cancellable
-                          const action = run.status === 'completed' ? 'rerun' : 'cancel'
-                          const expanded = selectedRunId === String(run.id)
-                          return (
-                            <Fragment key={run.id}>
-                              <tr className={expanded ? 'run-selected' : undefined}>
-                                <td>
-                                  <a href={run.url} target="_blank" rel="noreferrer">
-                                    {run.name || `Run ${run.id}`}
-                                  </a>
-                                  <small className="subtext">{run.sha?.slice(0, 8)}</small>
-                                </td>
-                                <td>{run.status}</td>
-                                <td>{run.conclusion || 'In progress'}</td>
-                                <td>{run.branch || 'Not reported'}</td>
-                                <td>{formatDate(run.createdAt)}</td>
-                                <td>
-                                  <button
-                                    type="button"
-                                    className="secondary-button"
-                                    aria-label={`${expanded ? 'Hide' : 'View'} details for ${run.name}`}
-                                    aria-expanded={expanded}
-                                    aria-controls={`run-details-${run.id}`}
-                                    onClick={() =>
-                                      setSelectedRunId((selected) =>
-                                        selected === String(run.id) ? '' : String(run.id),
-                                      )
-                                    }
-                                  >
-                                    {expanded ? 'Hide details' : 'View details'}
-                                  </button>
-                                </td>
-                                <td>
-                                  {actionable ? (
-                                    <button
-                                      type="button"
-                                      aria-label={`${action === 'rerun' ? 'Rerun' : 'Cancel'} ${run.name}`}
-                                      disabled={operatorKey.length < 16 || pendingAction}
-                                      onClick={() => runAction(run, action)}
-                                    >
-                                      {pendingAction ? 'Working…' : action === 'rerun' ? 'Rerun' : 'Cancel'}
-                                    </button>
-                                  ) : (
-                                    <span className="muted">Unavailable</span>
-                                  )}
-                                </td>
-                              </tr>
-                              {expanded && (
-                                <tr className="run-detail-row">
-                                  <td colSpan={7}>
-                                    <RunDetails
-                                      runId={String(run.id)}
-                                      connected={Boolean(connection?.connected)}
-                                      refreshKey={refreshKey}
-                                    />
-                                  </td>
-                                </tr>
-                              )}
-                            </Fragment>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : !issues.runs ? (
-                  <p className="muted">GitHub returned no workflow runs.</p>
-                ) : null}
+                <WorkflowRuns
+                  workflows={workflows}
+                  connected={Boolean(connection?.connected)}
+                  operatorKey={operatorKey}
+                  pendingAction={pendingAction}
+                  onAction={runAction}
+                  refreshKey={refreshKey}
+                />
                 <p className="muted">
-                  {workflows.length} active workflow definitions loaded. Refreshes every 30 seconds.
+                  {workflows.length} configured workflows loaded;{' '}
+                  {workflows.filter((workflow) => workflow.state === 'active').length} active. Refreshes every
+                  30 seconds.
                 </p>
                 {issues.workflows && (
                   <p role="alert" className="error">
