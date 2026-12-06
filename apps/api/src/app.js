@@ -6,6 +6,8 @@ import {
   configured,
   githubConnection,
   workflows,
+  branches,
+  commits,
   runs,
   jobs,
   runDetails,
@@ -51,6 +53,31 @@ app.get(
   '/api/workflows',
   remote(() => workflows()),
 )
+function pageNumber(value) {
+  const page = Number(value || 1)
+  if (!Number.isInteger(page) || page < 1 || page > 10000) {
+    const error = new Error('Invalid page number.')
+    error.status = 400
+    throw error
+  }
+  return page
+}
+app.get(
+  '/api/branches',
+  remote((req) => branches(pageNumber(req.query.page))),
+)
+app.get(
+  '/api/commits',
+  remote((req) => {
+    const branch = String(req.query.branch || '')
+    if (!branch || branch.length > 255) {
+      const error = new Error('A valid branch is required.')
+      error.status = 400
+      throw error
+    }
+    return commits(branch, pageNumber(req.query.page))
+  }),
+)
 function requireOperator(req, res, next) {
   const expected = process.env.QUALITYFLOW_OPERATOR_KEY
   if (!expected || expected.length < 16) return fail(res, 'Operator authorization is not configured.', 503)
@@ -84,7 +111,28 @@ app.post('/api/workflows/:id/dispatch', requireOperator, async (req, res, next) 
 })
 app.get(
   '/api/runs',
-  remote(() => runs()),
+  remote((req) => {
+    const branch = req.query.branch ? String(req.query.branch) : undefined
+    const headSha = req.query.head_sha ? String(req.query.head_sha) : undefined
+    const workflowId = req.query.workflow_id ? String(req.query.workflow_id) : undefined
+    const status = req.query.status ? String(req.query.status) : 'all'
+    if (branch?.length > 255 || (headSha && !/^[a-f\d]{7,40}$/i.test(headSha))) {
+      const error = new Error('Invalid branch or commit filter.')
+      error.status = 400
+      throw error
+    }
+    if (!['all', 'queued', 'in_progress', 'completed'].includes(status)) {
+      const error = new Error('Invalid workflow status filter.')
+      error.status = 400
+      throw error
+    }
+    if (workflowId && !/^[1-9]\d{0,15}$/.test(workflowId)) {
+      const error = new Error('Invalid workflow ID.')
+      error.status = 400
+      throw error
+    }
+    return runs({ branch, headSha, workflowId, status, page: pageNumber(req.query.page) })
+  }),
 )
 function runId(req) {
   if (!/^[1-9]\d{0,15}$/.test(req.params.id) || !Number.isSafeInteger(Number(req.params.id))) {

@@ -13,6 +13,7 @@ const runs = [
     status: 'completed',
     conclusion: 'success',
     branch: 'main',
+    workflowId: 7,
     sha: '1234567890abcdef',
     createdAt: '2026-12-05T07:26:42Z',
     url: 'https://github.com/UsmanDev35/QualityFlow/actions/runs/110',
@@ -23,9 +24,21 @@ const runs = [
     status: 'in_progress',
     conclusion: null,
     branch: 'main',
-    sha: 'abcdef1234567890',
+    workflowId: 8,
+    sha: '1234567890abcdef',
     createdAt: '2026-12-05T07:30:00Z',
     url: 'https://github.com/UsmanDev35/QualityFlow/actions/runs/111',
+  },
+  {
+    id: 112,
+    workflowId: 7,
+    name: 'QualityFlow CI',
+    status: 'completed',
+    conclusion: 'success',
+    branch: 'main',
+    sha: '1234567890abcdef',
+    createdAt: '2026-12-05T07:20:00Z',
+    url: 'https://github.com/UsmanDev35/QualityFlow/actions/runs/112',
   },
 ]
 
@@ -59,9 +72,24 @@ function installConnectedApi() {
         '/api/git/status': { branch: 'main', changedFiles: [] },
         '/api/quality/report': qualityReport,
         '/api/workflows': [
-          { id: 7, name: 'Reusable tests', path: '.github/workflows/reusable-test.yml', state: 'active' },
+          { id: 7, name: 'QualityFlow CI', path: '.github/workflows/reusable-test.yml', state: 'active' },
+          { id: 8, name: 'Running CI', path: '.github/workflows/matrix.yml', state: 'active' },
+          { id: 9, name: 'Scheduled audit', path: '.github/workflows/audit.yml', state: 'active' },
         ],
-        '/api/runs': runs,
+        '/api/branches?page=1': {
+          items: [
+            { name: 'main', sha: '1234567890abcdef' },
+            { name: 'feature/pipeline-filters', sha: 'abcdef1234567890' },
+          ],
+          defaultBranch: 'main',
+          page: 1,
+          hasNext: false,
+        },
+        '/api/commits?branch=main&page=1': {
+          items: [{ sha: '1234567890abcdef', shortSha: '1234567', message: 'Initial quality pipeline' }],
+          page: 1,
+          hasNext: false,
+        },
         '/api/releases': [],
         '/api/deployments': [],
         '/api/runs/110': {
@@ -99,6 +127,28 @@ function installConnectedApi() {
           },
         ],
       }
+      if (String(path).startsWith('/api/commits?branch=feature%2Fpipeline-filters')) {
+        return response({
+          items: [{ sha: 'abcdef1234567890', shortSha: 'abcdef1', message: 'Pipeline filters' }],
+          page: 1,
+          hasNext: false,
+        })
+      }
+      if (String(path).startsWith('/api/runs?')) {
+        const query = new URL(path, 'http://localhost').searchParams
+        const matching = runs.filter(
+          (run) =>
+            (!query.has('head_sha') || run.sha === query.get('head_sha')) &&
+            (!query.has('workflow_id') || String(run.workflowId) === query.get('workflow_id')) &&
+            (!query.has('status') || query.get('status') === 'all' || run.status === query.get('status')),
+        )
+        return response({
+          items: matching,
+          totalCount: matching.length,
+          page: Number(query.get('page') || 1),
+          hasNext: false,
+        })
+      }
       return response(routes[path] ?? [])
     }),
   )
@@ -122,13 +172,13 @@ describe('QualityFlow dashboard integration', () => {
     render(<App />)
 
     expect((await screen.findAllByText('UsmanDev35/QualityFlow')).length).toBeGreaterThan(0)
-    const viewButton = screen.getByRole('button', { name: 'View details for QualityFlow CI' })
+    const viewButton = (await screen.findAllByRole('button', { name: 'View details' }))[0]
     const runRow = viewButton.closest('tr')
     await user.click(viewButton)
 
     const detailRow = runRow.nextElementSibling
     expect(detailRow.classList.contains('run-detail-row')).toBe(true)
-    expect(detailRow.querySelector('td').colSpan).toBe(7)
+    expect(detailRow.querySelector('td').colSpan).toBe(6)
     expect(runRow.textContent).toMatch(/Dec 5, 2026/)
     expect(runRow.textContent).toMatch(/AM|PM/)
 
@@ -139,7 +189,7 @@ describe('QualityFlow dashboard integration', () => {
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/runs/110')
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/runs/110/jobs')
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/runs/110/artifacts')
-    await user.click(screen.getByRole('button', { name: 'Hide details for QualityFlow CI' }))
+    await user.click(screen.getByRole('button', { name: 'Hide details' }))
     expect(runRow.nextElementSibling?.classList.contains('run-detail-row')).toBe(false)
   }, 15000)
 
@@ -157,10 +207,41 @@ describe('QualityFlow dashboard integration', () => {
     expect(document.documentElement.dataset.theme).toBe('light')
   }, 15000)
 
+  it('shows each workflow once, marks unmatched workflows and filters execution history', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await screen.findByText('Not triggered')
+    expect(
+      document.querySelectorAll('.workflow-table tbody > tr:not(.run-detail-row):not(.history-row)'),
+    ).toHaveLength(3)
+    expect(document.querySelectorAll('.workflow-table tbody a').length).toBe(3)
+    expect(screen.getByText('Not triggered')).toBeTruthy()
+    expect(screen.getByLabelText('Filter branch').value).toBe('main')
+    expect(screen.getByLabelText('Filter commit').value).toBe('1234567890abcdef')
+
+    await user.selectOptions(screen.getByLabelText('Filter branch'), 'feature/pipeline-filters')
+    await waitFor(() => expect(screen.getByLabelText('Filter commit').value).toBe('abcdef1234567890'))
+    await waitFor(() =>
+      expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('head_sha=abcdef1234567890')),
+    )
+    await user.selectOptions(screen.getByLabelText('Filter branch'), 'main')
+    await waitFor(() => expect(screen.getByLabelText('Filter commit').value).toBe('1234567890abcdef'))
+
+    await user.selectOptions(screen.getByLabelText('Filter workflow status'), 'completed')
+    await waitFor(() =>
+      expect(globalThis.fetch).toHaveBeenCalledWith(expect.stringContaining('status=completed')),
+    )
+
+    await user.click(screen.getAllByRole('button', { name: 'History' })[0])
+    expect(await screen.findByText('Previous executions')).toBeTruthy()
+    expect(await screen.findByText(/completed.*success/)).toBeTruthy()
+  }, 15000)
+
   it('sends allowlisted dispatch inputs and operator-authorized run actions', async () => {
     const user = userEvent.setup()
     render(<App />)
-    await screen.findByText('QualityFlow CI')
+    await screen.findByLabelText('Manual workflow')
 
     const key = 'local-operator-key-123'
     await user.type(screen.getByLabelText('Local operator key'), key)
