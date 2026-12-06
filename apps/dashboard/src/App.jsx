@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import './App.css'
 import PipelineBuilder from './components/PipelineBuilder.jsx'
 import RunDetails from './components/RunDetails.jsx'
@@ -16,7 +16,16 @@ function messageOf(error) {
 function formatDate(value) {
   if (!value) return 'Not reported'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Not reported' : date.toLocaleString()
+  return Number.isNaN(date.getTime())
+    ? 'Not reported'
+    : date.toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      })
 }
 
 function CheckTable({ checks }) {
@@ -47,6 +56,15 @@ function CheckTable({ checks }) {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem('qualityflow-theme')
+      if (saved === 'light' || saved === 'dark') return saved
+    } catch {
+      // Browser storage can be unavailable in private contexts.
+    }
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  })
   const [health, setHealth] = useState('Checking')
   const [connection, setConnection] = useState(null)
   const [workflows, setWorkflows] = useState([])
@@ -64,6 +82,16 @@ export default function App() {
   const [pendingAction, setPendingAction] = useState(false)
   const [message, setMessage] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+    try {
+      localStorage.setItem('qualityflow-theme', theme)
+    } catch {
+      // The toggle still works when storage is unavailable.
+    }
+  }, [theme])
 
   useEffect(() => {
     let active = true
@@ -218,7 +246,7 @@ export default function App() {
           </a>
           <a href="#workflows">CI/CD Pipelines</a>
           <a href="#builder">Pipeline Builder</a>
-          <a href="#execution-machines">Execution Machines</a>
+          <a href="#workflows">Execution Machines</a>
           <a href="#quality">Testing &amp; Quality Gates</a>
           <a href="#security">Security Center</a>
           <a href="#integrations">Git &amp; GitHub</a>
@@ -233,7 +261,19 @@ export default function App() {
       </aside>
       <main>
         <div className="topbar">
-          QualityFlow / Overview <span>Local development</span>
+          <span>QualityFlow / Overview</span>
+          <div className="topbar-actions">
+            <span>Local development</span>
+            <button
+              className="theme-toggle"
+              type="button"
+              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+              aria-pressed={theme === 'dark'}
+              onClick={() => setTheme((current) => (current === 'light' ? 'dark' : 'light'))}
+            >
+              {theme === 'light' ? '☾ Dark mode' : '☀ Light mode'}
+            </button>
+          </div>
         </div>
         <div className="content" id="overview">
           <div className="heading">
@@ -338,47 +378,63 @@ export default function App() {
                           ].includes(run.status)
                           const actionable = run.status === 'completed' || cancellable
                           const action = run.status === 'completed' ? 'rerun' : 'cancel'
+                          const expanded = selectedRunId === String(run.id)
                           return (
-                            <tr key={run.id}>
-                              <td>
-                                <a href={run.url} target="_blank" rel="noreferrer">
-                                  {run.name || `Run ${run.id}`}
-                                </a>
-                                <small className="subtext">{run.sha?.slice(0, 8)}</small>
-                              </td>
-                              <td>{run.status}</td>
-                              <td>{run.conclusion || 'In progress'}</td>
-                              <td>{run.branch || 'Not reported'}</td>
-                              <td>{formatDate(run.createdAt)}</td>
-                              <td>
-                                <button
-                                  type="button"
-                                  className="secondary-button"
-                                  aria-label={`${selectedRunId === String(run.id) ? 'Hide' : 'View'} details for ${run.name}`}
-                                  onClick={() =>
-                                    setSelectedRunId((selected) =>
-                                      selected === String(run.id) ? '' : String(run.id),
-                                    )
-                                  }
-                                >
-                                  {selectedRunId === String(run.id) ? 'Hide details' : 'View details'}
-                                </button>
-                              </td>
-                              <td>
-                                {actionable ? (
+                            <Fragment key={run.id}>
+                              <tr className={expanded ? 'run-selected' : undefined}>
+                                <td>
+                                  <a href={run.url} target="_blank" rel="noreferrer">
+                                    {run.name || `Run ${run.id}`}
+                                  </a>
+                                  <small className="subtext">{run.sha?.slice(0, 8)}</small>
+                                </td>
+                                <td>{run.status}</td>
+                                <td>{run.conclusion || 'In progress'}</td>
+                                <td>{run.branch || 'Not reported'}</td>
+                                <td>{formatDate(run.createdAt)}</td>
+                                <td>
                                   <button
                                     type="button"
-                                    aria-label={`${action === 'rerun' ? 'Rerun' : 'Cancel'} ${run.name}`}
-                                    disabled={operatorKey.length < 16 || pendingAction}
-                                    onClick={() => runAction(run, action)}
+                                    className="secondary-button"
+                                    aria-label={`${expanded ? 'Hide' : 'View'} details for ${run.name}`}
+                                    aria-expanded={expanded}
+                                    aria-controls={`run-details-${run.id}`}
+                                    onClick={() =>
+                                      setSelectedRunId((selected) =>
+                                        selected === String(run.id) ? '' : String(run.id),
+                                      )
+                                    }
                                   >
-                                    {pendingAction ? 'Working…' : action === 'rerun' ? 'Rerun' : 'Cancel'}
+                                    {expanded ? 'Hide details' : 'View details'}
                                   </button>
-                                ) : (
-                                  <span className="muted">Unavailable</span>
-                                )}
-                              </td>
-                            </tr>
+                                </td>
+                                <td>
+                                  {actionable ? (
+                                    <button
+                                      type="button"
+                                      aria-label={`${action === 'rerun' ? 'Rerun' : 'Cancel'} ${run.name}`}
+                                      disabled={operatorKey.length < 16 || pendingAction}
+                                      onClick={() => runAction(run, action)}
+                                    >
+                                      {pendingAction ? 'Working…' : action === 'rerun' ? 'Rerun' : 'Cancel'}
+                                    </button>
+                                  ) : (
+                                    <span className="muted">Unavailable</span>
+                                  )}
+                                </td>
+                              </tr>
+                              {expanded && (
+                                <tr className="run-detail-row">
+                                  <td colSpan={7}>
+                                    <RunDetails
+                                      runId={String(run.id)}
+                                      connected={Boolean(connection?.connected)}
+                                      refreshKey={refreshKey}
+                                    />
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
                           )
                         })}
                       </tbody>
@@ -460,12 +516,6 @@ export default function App() {
               </p>
             )}
           </section>
-
-          <RunDetails
-            runId={selectedRunId}
-            connected={Boolean(connection?.connected)}
-            refreshKey={refreshKey}
-          />
 
           <section className="panel" id="quality">
             <h2>Testing and quality gates</h2>

@@ -9,7 +9,16 @@ async function read(path) {
 function formatDate(value) {
   if (!value) return 'Not reported'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Not reported' : date.toLocaleString()
+  return Number.isNaN(date.getTime())
+    ? 'Not reported'
+    : date.toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      })
 }
 
 export default function RunDetails({ runId, connected, refreshKey }) {
@@ -61,8 +70,8 @@ export default function RunDetails({ runId, connected, refreshKey }) {
   const visibleRun = connected && runId ? run : null
 
   return (
-    <>
-      <section className="panel" id="execution-machines" aria-live="polite">
+    <div className="run-details" id={`run-details-${runId}`}>
+      <section className="run-detail-section" id="execution-machines" aria-live="polite">
         <div className="section-head">
           <div>
             <h2>Execution machines and job details</h2>
@@ -160,7 +169,7 @@ export default function RunDetails({ runId, connected, refreshKey }) {
           </>
         )}
       </section>
-      <section className="panel" id="artifacts">
+      <section className="run-detail-section" id="artifacts">
         <h2>Run artifacts</h2>
         {!runId || !connected ? (
           <p className="muted">{emptyMessage}</p>
@@ -196,6 +205,6 @@ export default function RunDetails({ runId, connected, refreshKey }) {
         )}
         {visibleRun?.url && <p className="muted">Open the run on GitHub to download its artifacts.</p>}
       </section>
-    </>
+    </div>
   )
 }
