@@ -33,6 +33,23 @@ describe('Task Manager', () => {
       ),
     )
   })
+  it('blocks whitespace-only titles with a clear message before calling the API', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.type(screen.getByPlaceholderText(/Review CI pipeline/), '    ')
+    await user.click(screen.getByRole('button', { name: 'Create task' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Title must contain 3 to 100 characters after trimming whitespace.',
+    )
+    expect(globalThis.fetch).not.toHaveBeenCalledWith(
+      '/api/tasks',
+      expect.objectContaining({ method: 'POST' }),
+    )
+
+    await user.type(screen.getByPlaceholderText(/Review CI pipeline/), 'Task')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
   it('labels the Pages build as a static preview and does not request or create tasks', async () => {
     vi.stubEnv('VITE_PAGES_DEMO', 'true')
     render(<App />)

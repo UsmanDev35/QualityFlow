@@ -11,6 +11,7 @@ export default function App() {
   const [status, setStatus] = useState('all')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [validationError, setValidationError] = useState('')
   async function load() {
     if (staticPreview) return
     setBusy(true)
@@ -75,6 +76,12 @@ export default function App() {
   }
   async function save(event) {
     event.preventDefault()
+    const titleLength = form.title.trim().length
+    if (titleLength < 3 || titleLength > 100) {
+      setValidationError('Title must contain 3 to 100 characters after trimming whitespace.')
+      return
+    }
+    setValidationError('')
     const success = await request(
       editing ? `/api/tasks/${editing}` : '/api/tasks',
       editing ? 'PATCH' : 'POST',
@@ -128,9 +135,17 @@ export default function App() {
                 minLength="3"
                 maxLength="100"
                 value={form.title}
-                onChange={(event) => setForm({ ...form, title: event.target.value })}
+                onChange={(event) => {
+                  setForm({ ...form, title: event.target.value })
+                  setValidationError('')
+                }}
                 placeholder="e.g. Review CI pipeline"
               />
+              {validationError && (
+                <span className="error" role="alert">
+                  {validationError}
+                </span>
+              )}
             </label>
             <label>
               Priority

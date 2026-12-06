@@ -25,9 +25,11 @@ describe('Task API', () => {
   it('checks health, validation and persistent CRUD', async () => {
     expect((await call('/api/health')).status).toBe(200)
     expect((await call('/api/tasks')).json.data).toEqual([])
-    const invalid = await call('/api/tasks', 'POST', { title: 'ab' })
-    expect(invalid.status).toBe(422)
-    expect(invalid.json.error.details.title).toBeTruthy()
+    for (const title of ['   ', '\t\n', 'ab', 'a'.repeat(101)]) {
+      const invalid = await call('/api/tasks', 'POST', { title })
+      expect(invalid.status).toBe(422)
+      expect(invalid.json.error.details.title).toBeTruthy()
+    }
     const created = await call('/api/tasks', 'POST', { title: 'Review pipeline', priority: 'high' })
     expect(created.status).toBe(201)
     const id = created.json.data.id
