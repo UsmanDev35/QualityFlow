@@ -15,9 +15,11 @@ import {
   releases,
   deployments,
   dispatchWorkflow,
+  workflowReadiness,
   rerun,
   cancel,
 } from './services/github.js'
+import { startQualityBatch, qualityBatch } from './services/quality-batch.js'
 import { gitStatus } from './services/git.js'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -53,6 +55,10 @@ app.get(
   '/api/workflows',
   remote(() => workflows()),
 )
+app.get(
+  '/api/workflow-readiness',
+  remote(() => workflowReadiness()),
+)
 function pageNumber(value) {
   const page = Number(value || 1)
   if (!Number.isInteger(page) || page < 1 || page > 10000) {
@@ -81,7 +87,15 @@ app.get(
 function requireOperator(req, res, next) {
   const expected = process.env.QUALITYFLOW_OPERATOR_KEY
   if (!expected || expected.length < 16) return fail(res, 'Operator authorization is not configured.', 503)
-  const supplied = req.get('x-qualityflow-operator-key') || ''
+  let supplied = req.get('x-qualityflow-operator-key') || ''
+  const encoded = req.get('x-qualityflow-operator-key-encoded')
+  if (encoded !== undefined) {
+    try {
+      supplied = decodeURIComponent(encoded)
+    } catch {
+      return fail(res, 'Operator authorization failed.', 403)
+    }
+  }
   const digest = (text) => createHash('sha256').update(text).digest()
   if (!timingSafeEqual(digest(supplied), digest(expected)))
     return fail(res, 'Operator authorization failed.', 403)
@@ -96,6 +110,15 @@ app.post('/api/workflows/:id/dispatch', requireOperator, async (req, res, next) 
     suite: ['unit', 'integration', 'component', 'coverage'],
   }
   const inputs = req.body?.inputs ?? {}
+  const branch = req.body?.branch
+  const sha = req.body?.sha
+  if (
+    typeof branch !== 'string' ||
+    !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/.test(branch) ||
+    typeof sha !== 'string' ||
+    !/^[a-f\d]{40}$/i.test(sha)
+  )
+    return fail(res, 'A valid selected branch and full commit SHA are required.', 422)
   if (
     !inputs ||
     typeof inputs !== 'object' ||
@@ -104,11 +127,31 @@ app.post('/api/workflows/:id/dispatch', requireOperator, async (req, res, next) 
   )
     return fail(res, 'Invalid workflow inputs.', 422)
   try {
-    ok(res, await dispatchWorkflow(Number(req.params.id), inputs), 202)
+    ok(res, await dispatchWorkflow(Number(req.params.id), inputs, branch, sha), 202)
   } catch (error) {
     next(error)
   }
 })
+app.post('/api/quality-checks/run-all', requireOperator, async (req, res, next) => {
+  if (!configured) return fail(res, 'GitHub connection is not configured.', 503)
+  const { branch, sha } = req.body || {}
+  if (
+    typeof branch !== 'string' ||
+    !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/.test(branch) ||
+    typeof sha !== 'string' ||
+    !/^[a-f\d]{40}$/i.test(sha)
+  )
+    return fail(res, 'A valid selected branch and full commit SHA are required.', 422)
+  try {
+    ok(res, await startQualityBatch(branch, sha), 202)
+  } catch (error) {
+    next(error)
+  }
+})
+app.get(
+  '/api/quality-checks/:id',
+  remote((req) => qualityBatch(req.params.id)),
+)
 app.get(
   '/api/runs',
   remote((req) => {
@@ -271,6 +314,7 @@ app.use((error, _req, res, _next) => {
   if (error.status === 401 || error.status === 403)
     return fail(res, 'GitHub authorization failed. Check token permissions.', error.status)
   if (error.status === 404) return fail(res, 'GitHub resource not found.', 404)
+  if (error.status === 409) return fail(res, error.message, 409)
   if (error.status === 422) return fail(res, 'GitHub rejected the workflow inputs or branch.', 422)
   if (error.status === 429) return fail(res, 'GitHub rate limit reached.', 429)
   console.error('API error:', { status: error.status || 500, name: error.name })

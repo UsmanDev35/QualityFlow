@@ -21,7 +21,13 @@ function formatDate(value) {
       })
 }
 
-export default function RunDetails({ runId, connected, refreshKey }) {
+function duration(start, end) {
+  const seconds = Math.max(0, Math.floor((Date.parse(end) - Date.parse(start)) / 1000))
+  if (!Number.isFinite(seconds)) return 'Not reported'
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+}
+
+export default function RunDetails({ runId, connected, refreshKey, onJobs }) {
   const [run, setRun] = useState(null)
   const [jobs, setJobs] = useState([])
   const [artifacts, setArtifacts] = useState([])
@@ -30,6 +36,7 @@ export default function RunDetails({ runId, connected, refreshKey }) {
 
   useEffect(() => {
     let active = true
+    let timer
     if (!connected || !runId) {
       return () => {
         active = false
@@ -46,10 +53,14 @@ export default function RunDetails({ runId, connected, refreshKey }) {
       if (!active) return
 
       const nextErrors = {}
-      if (results[0].status === 'fulfilled') setRun(results[0].value)
-      else nextErrors.run = results[0].reason.message
-      if (results[1].status === 'fulfilled') setJobs(results[1].value)
-      else nextErrors.jobs = results[1].reason.message
+      if (results[0].status === 'fulfilled') {
+        setRun(results[0].value)
+        if (results[0].value.status === 'completed') clearInterval(timer)
+      } else nextErrors.run = results[0].reason.message
+      if (results[1].status === 'fulfilled') {
+        setJobs(results[1].value)
+        onJobs?.(results[1].value)
+      } else nextErrors.jobs = results[1].reason.message
       if (results[2].status === 'fulfilled') setArtifacts(results[2].value)
       else nextErrors.artifacts = results[2].reason.message
       setErrors(nextErrors)
@@ -57,12 +68,12 @@ export default function RunDetails({ runId, connected, refreshKey }) {
     }
 
     refresh()
-    const timer = setInterval(refresh, 30000)
+    timer = setInterval(refresh, 30000)
     return () => {
       active = false
       clearInterval(timer)
     }
-  }, [runId, connected, refreshKey])
+  }, [runId, connected, refreshKey, onJobs])
 
   const emptyMessage = !connected
     ? 'Connect GitHub to view execution details.'
@@ -133,7 +144,14 @@ export default function RunDetails({ runId, connected, refreshKey }) {
                   <tbody>
                     {jobs.map((job) => (
                       <tr key={job.id}>
-                        <td>{job.name}</td>
+                        <td>
+                          {job.name}
+                          <small className="subtext">
+                            {job.startedAt
+                              ? `${formatDate(job.startedAt)} · ${duration(job.startedAt, job.completedAt || new Date().toISOString())}`
+                              : 'Start not reported'}
+                          </small>
+                        </td>
                         <td>{job.status}</td>
                         <td>{job.conclusion || 'In progress'}</td>
                         <td>
@@ -142,7 +160,13 @@ export default function RunDetails({ runId, connected, refreshKey }) {
                         </td>
                         <td>
                           <details>
-                            <summary>{job.steps.length} steps</summary>
+                            <summary>
+                              {job.steps.filter((step) => step.status === 'completed').length}/
+                              {job.steps.length} steps
+                              {job.steps.length
+                                ? ` · ${Math.round((job.steps.filter((step) => step.status === 'completed').length / job.steps.length) * 100)}%`
+                                : ''}
+                            </summary>
                             {job.steps.length ? (
                               <ol className="step-list">
                                 {job.steps.map((step) => (

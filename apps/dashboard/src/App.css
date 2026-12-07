@@ -631,6 +631,182 @@ details summary {
   background: var(--surface);
   color: var(--text);
 }
+.batch-panel {
+  margin: 18px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.batch-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px 8px;
+}
+.batch-panel-head small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+.batch-panel-head h3 {
+  margin: 4px 0;
+  font-size: 18px;
+}
+.batch-panel-head strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.batch-progress {
+  height: 6px;
+  margin: 8px 18px 0;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  overflow: hidden;
+}
+.batch-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--success-text);
+  transition: width 0.45s ease;
+}
+.batch-progress-active {
+  background: var(--warning-text) !important;
+}
+.batch-counts,
+.batch-final {
+  margin: 8px 18px 12px;
+  font-size: 12px;
+}
+.batch-final {
+  color: var(--text) !important;
+  font-weight: 600;
+}
+.batch-row {
+  border-top: 1px solid var(--border);
+}
+.batch-row-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px;
+  font-size: 12px;
+}
+.batch-row-title {
+  flex: 1 1 190px;
+  min-width: 0;
+}
+.batch-row-title strong,
+.batch-row-title small {
+  display: block;
+}
+.batch-row-title small {
+  color: var(--muted);
+  margin-top: 3px;
+}
+.batch-icon {
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 700;
+}
+.batch-icon.batch-success {
+  color: var(--success-text);
+  background: var(--success-bg);
+}
+.batch-icon.batch-failure,
+.batch-icon.batch-failed,
+.batch-icon.batch-timed_out,
+.batch-icon.batch-action_required {
+  color: var(--error-text);
+  background: var(--error-bg);
+}
+.batch-icon.batch-running {
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  animation: batch-pulse 1.5s ease-in-out infinite;
+}
+.batch-badge {
+  border-radius: 999px;
+  padding: 4px 8px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.batch-badge.batch-success {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.batch-badge.batch-failure,
+.batch-badge.batch-failed,
+.batch-badge.batch-timed_out,
+.batch-badge.batch-action_required {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+.batch-badge.batch-running {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+.batch-job-progress {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.batch-row-main a {
+  white-space: nowrap;
+}
+.batch-row-main button {
+  padding: 5px 9px;
+}
+.batch-row-loading {
+  height: 2px;
+  background: var(--warning-text);
+  animation: batch-pulse 1.5s ease-in-out infinite;
+}
+.batch-row-error {
+  margin: 0 16px 10px 48px !important;
+  color: var(--error-text) !important;
+  font-size: 12px;
+}
+.batch-row .run-details {
+  margin: 0 12px 12px 48px;
+  padding: 12px;
+  box-shadow: none;
+}
+@keyframes batch-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .batch-icon.batch-running,
+  .batch-row-loading {
+    animation: none;
+  }
+  .batch-progress > span {
+    transition: none;
+  }
+}
+@media (max-width: 760px) {
+  .batch-row-main {
+    align-items: flex-start;
+  }
+  .batch-job-progress {
+    flex-basis: 100%;
+    margin-left: 32px;
+  }
+  .batch-row .run-details {
+    margin-left: 12px;
+  }
+}
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,

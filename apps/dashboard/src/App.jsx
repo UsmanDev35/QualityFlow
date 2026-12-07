@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import './App.css'
 import PipelineBuilder from './components/PipelineBuilder.jsx'
 import WorkflowRuns from './components/WorkflowRuns.jsx'
+import { operatorHeaders } from './operator-key.js'
 
 async function read(path) {
   const response = await fetch(path)
@@ -80,6 +81,7 @@ export default function App() {
   const [pendingAction, setPendingAction] = useState(false)
   const [message, setMessage] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [selection, setSelection] = useState({ branch: '', sha: '' })
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -194,7 +196,7 @@ export default function App() {
   function dispatch(event) {
     event.preventDefault()
     const workflow = workflows.find((item) => String(item.id) === selectedWorkflow)
-    if (!workflow || operatorKey.length < 16) return
+    if (!workflow || operatorKey.length < 16 || !selection.branch || !selection.sha) return
     const inputs = workflow.path.endsWith('/reusable-test.yml') ? { suite } : {}
     submitMutation(
       `/api/workflows/${workflow.id}/dispatch`,
@@ -202,9 +204,9 @@ export default function App() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-qualityflow-operator-key': operatorKey,
+          ...operatorHeaders(operatorKey),
         },
-        body: JSON.stringify({ inputs }),
+        body: JSON.stringify({ inputs, branch: selection.branch, sha: selection.sha }),
       },
       'GitHub accepted the dispatch. Check workflow runs for its execution result.',
     )
@@ -222,7 +224,7 @@ export default function App() {
       `/api/runs/${run.id}/${action}`,
       {
         method: 'POST',
-        headers: { 'x-qualityflow-operator-key': operatorKey },
+        headers: operatorHeaders(operatorKey),
       },
       `GitHub accepted ${action} for run ${run.id}. Check its status for the execution result.`,
     )
@@ -347,6 +349,7 @@ export default function App() {
                   pendingAction={pendingAction}
                   onAction={runAction}
                   refreshKey={refreshKey}
+                  onSelectionChange={setSelection}
                 />
                 <p className="muted">
                   {workflows.length} configured workflows loaded;{' '}
@@ -405,7 +408,10 @@ export default function App() {
                         </select>
                       </label>
                     )}
-                    <button type="submit" disabled={operatorKey.length < 16 || pendingAction}>
+                    <button
+                      type="submit"
+                      disabled={operatorKey.length < 16 || pendingAction || !selection.sha}
+                    >
                       {pendingAction ? 'Dispatching…' : 'Dispatch selected workflow'}
                     </button>
                   </form>
