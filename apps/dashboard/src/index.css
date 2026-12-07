@@ -18,6 +18,8 @@
   --success-text: #216747;
   --error-bg: #fff0ee;
   --error-text: #a33b35;
+  --warning-bg: #fff5d9;
+  --warning-text: #895600;
   --shadow: 0 16px 44px rgb(16 41 58 / 5%);
 }
 [data-theme='dark'] {
@@ -40,6 +42,8 @@
   --success-text: #a1e7bf;
   --error-bg: #432c36;
   --error-text: #ffbcb4;
+  --warning-bg: #493b23;
+  --warning-text: #ffd17c;
   --shadow: 0 18px 48px rgb(0 0 0 / 18%);
 }
 * {

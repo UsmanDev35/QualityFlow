@@ -21,6 +21,54 @@ export async function workflows() {
     url: html_url,
   }))
 }
+export async function branchHead(branch) {
+  const { data } = await octokit.rest.repos.getBranch({ owner, repo, branch })
+  return data.commit.sha
+}
+
+export async function workflowReadiness() {
+  const [variables, runners, managedWorkflows] = await Promise.allSettled([
+    octokit.rest.actions.listRepoVariables({ owner, repo, per_page: 100 }),
+    octokit.rest.actions.listSelfHostedRunnersForRepo({ owner, repo, per_page: 100 }),
+    octokit.rest.actions.listRepoWorkflows({ owner, repo, per_page: 100 }),
+  ])
+  const enabled =
+    variables.status === 'fulfilled'
+      ? Object.fromEntries(variables.value.data.variables.map(({ name, value }) => [name, value]))
+      : null
+  const matchingRunner =
+    runners.status === 'fulfilled' &&
+    runners.value.data.runners.some(
+      (runner) =>
+        runner.status === 'online' &&
+        ['self-hosted', 'linux', 'qualityflow-isolated'].every((label) =>
+          runner.labels.some((item) => item.name.toLowerCase() === label),
+        ),
+    )
+  return {
+    attestation: !enabled
+      ? 'Configuration unavailable'
+      : enabled.ENABLE_ATTESTATIONS === 'true'
+        ? 'ready'
+        : 'Enable attestations first',
+    azure:
+      enabled?.ENABLE_AZURE_OIDC === 'true' && enabled.AZURE_CLIENT_ID && enabled.AZURE_TENANT_ID
+        ? 'Azure configuration requires verification'
+        : 'Configuration required',
+    selfHosted:
+      runners.status !== 'fulfilled'
+        ? 'Runner status unavailable'
+        : enabled?.ENABLE_SELF_HOSTED_DEMO === 'true' && matchingRunner
+          ? 'ready'
+          : 'Runner required',
+    dependabot:
+      managedWorkflows.status !== 'fulfilled'
+        ? 'Workflow status unavailable'
+        : managedWorkflows.value.data.workflows.some((workflow) => workflow.name === 'Dependabot Updates')
+          ? 'GitHub managed workflow'
+          : 'No managed workflow reported',
+  }
+}
 function pageInfo(headers, page, items) {
   return { page, hasNext: /rel="next"/.test(headers.link || ''), count: items.length }
 }
@@ -56,21 +104,25 @@ export async function commits(branch, page = 1) {
     ...pageInfo(headers, page, data),
   }
 }
-export async function runs({ branch, headSha, status, page = 1, workflowId } = {}) {
-  const { data, headers } = await octokit.rest.actions.listWorkflowRunsForRepo({
+export async function runs({ branch, headSha, status, event, page = 1, workflowId } = {}) {
+  const params = {
     owner,
     repo,
     ...(branch && { branch }),
     ...(headSha && { head_sha: headSha }),
     ...(status && status !== 'all' && { status }),
-    ...(workflowId && { workflow_id: workflowId }),
+    ...(event && { event }),
     per_page: 100,
     page,
-  })
+  }
+  const { data, headers } = workflowId
+    ? await octokit.rest.actions.listWorkflowRuns({ ...params, workflow_id: workflowId })
+    : await octokit.rest.actions.listWorkflowRunsForRepo(params)
   const items = data.workflow_runs.map(
     ({
       id,
       workflow_id,
+      event,
       name,
       status,
       conclusion,
@@ -82,6 +134,7 @@ export async function runs({ branch, headSha, status, page = 1, workflowId } = {
     }) => ({
       id,
       workflowId: workflow_id,
+      event,
       name,
       status,
       conclusion,
@@ -173,14 +226,19 @@ export async function deployments() {
     createdAt: created_at,
   }))
 }
-export async function dispatchWorkflow(workflowId, inputs) {
-  const { data: repository } = await octokit.rest.repos.get({ owner, repo })
-  const ref = repository.default_branch
+export async function dispatchWorkflow(workflowId, inputs, ref, expectedSha) {
+  const headSha = await branchHead(ref)
+  if (headSha !== expectedSha) {
+    const error = new Error('Selected commit is no longer the branch HEAD. Refresh the commit list.')
+    error.status = 409
+    throw error
+  }
   await octokit.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: workflowId, ref, inputs })
   return {
     accepted: true,
     workflowId,
     ref,
+    sha: expectedSha,
     message: 'GitHub accepted the dispatch request. Poll runs for status.',
   }
 }

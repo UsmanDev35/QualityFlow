@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import RunDetails from './RunDetails.jsx'
+import BatchExecution from './BatchExecution.jsx'
+import { operatorHeaders } from '../operator-key.js'
 
 async function read(path) {
   const response = await fetch(path)
@@ -30,6 +32,7 @@ export default function WorkflowRuns({
   pendingAction,
   onAction,
   refreshKey,
+  onSelectionChange,
 }) {
   const [branches, setBranches] = useState([])
   const [loadingBranches, setLoadingBranches] = useState(false)
@@ -52,6 +55,54 @@ export default function WorkflowRuns({
   const [history, setHistory] = useState({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [readiness, setReadiness] = useState(null)
+  const [batch, setBatch] = useState(null)
+  const [batchError, setBatchError] = useState('')
+  const [startingBatch, setStartingBatch] = useState(false)
+  const [runRefreshKey, setRunRefreshKey] = useState(0)
+
+  useEffect(() => {
+    onSelectionChange({ branch, sha: commitSha })
+  }, [branch, commitSha, onSelectionChange])
+  useEffect(() => {
+    if (!connected) return
+    read('/api/workflow-readiness')
+      .then(setReadiness)
+      .catch((cause) => setBatchError(cause.message))
+  }, [connected, refreshKey])
+  useEffect(() => {
+    if (!batch?.id || batch.finished) return
+    const timer = setInterval(() => {
+      read(`/api/quality-checks/${batch.id}`)
+        .then((result) => {
+          setBatch(result)
+          setRunRefreshKey((value) => value + 1)
+        })
+        .catch((cause) => setBatchError(cause.message))
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [batch?.id, batch?.finished])
+
+  async function runAll() {
+    if (startingBatch || (batch && !batch.finished) || !branch || !commitSha) return
+    setStartingBatch(true)
+    setBatchError('')
+    try {
+      const response = await fetch('/api/quality-checks/run-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...operatorHeaders(operatorKey) },
+        body: JSON.stringify({ branch, sha: commitSha }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error?.message || 'Dispatch failed.')
+      setBatch(result.data)
+      setRunRefreshKey((value) => value + 1)
+    } catch (cause) {
+      setBatchError(cause.message)
+    } finally {
+      setStartingBatch(false)
+    }
+  }
 
   const loadBranches = useCallback(async (page, append = false) => {
     const result = await read(`/api/branches?page=${page}`)
@@ -142,7 +193,7 @@ export default function WorkflowRuns({
     return () => {
       active = false
     }
-  }, [branch, commitSha, status, runPage, connected, refreshKey])
+  }, [branch, commitSha, status, runPage, connected, refreshKey, runRefreshKey])
 
   const latestByWorkflow = useMemo(() => {
     const latest = new Map()
@@ -212,6 +263,17 @@ export default function WorkflowRuns({
     setHistory({})
   }
   const selectedCommit = commits.find((commit) => commit.sha === commitSha)
+  const currentBatch = batch?.branch === branch && batch?.sha === commitSha ? batch : null
+  function emptyWorkflowState(workflow) {
+    if (workflow.path?.endsWith('/oidc-azure.yml'))
+      return readiness?.azure || 'Configuration status unavailable'
+    if (workflow.path?.endsWith('/self-hosted.yml'))
+      return readiness?.selfHosted || 'Runner status unavailable'
+    if (workflow.name === 'Dependabot Updates') return readiness?.dependabot || 'GitHub managed workflow'
+    if (workflow.path?.endsWith('/artifact-attestation.yml') && readiness?.attestation !== 'ready')
+      return readiness?.attestation || 'Configuration status unavailable'
+    return status === 'all' ? 'Not triggered' : 'No matching run'
+  }
 
   return (
     <>
@@ -290,6 +352,36 @@ export default function WorkflowRuns({
           Showing {branch} at {selectedCommit.shortSha} · {selectedCommit.message}
         </p>
       )}
+      <div className="dispatch-form">
+        <button
+          type="button"
+          onClick={runAll}
+          disabled={
+            !commitSha ||
+            operatorKey.length < 16 ||
+            pendingAction ||
+            startingBatch ||
+            Boolean(currentBatch && !currentBatch.finished)
+          }
+        >
+          {startingBatch ? 'Dispatching quality checks…' : 'Run All Quality Checks'}
+        </button>
+        <span className="muted">
+          Dispatches the selected branch only while this commit is its current HEAD.
+        </span>
+      </div>
+      {batchError && (
+        <p className="error" role="alert">
+          Quality checks: {batchError}
+        </p>
+      )}
+      {currentBatch && <BatchExecution batch={currentBatch} connected={connected} />}
+      {readiness && (
+        <p className="muted">
+          Azure OIDC: {readiness.azure} · Self-hosted runner: {readiness.selfHosted} · Dependabot:{' '}
+          {readiness.dependabot} · Provenance: {readiness.attestation}
+        </p>
+      )}
       {error && (
         <p className="error" role="alert">
           Workflow data: {error}
@@ -302,7 +394,7 @@ export default function WorkflowRuns({
       )}
       {!loading && !error && workflows.length > 0 && !runs.length && (
         <p className="muted">
-          No executions match this branch, commit and status. Workflows show “Not triggered” below.
+          No executions match this branch, commit and status. Check each workflow below.
         </p>
       )}
       {!workflows.length ? (
@@ -338,7 +430,7 @@ export default function WorkflowRuns({
                         </a>
                         <small className="subtext">{workflow.path}</small>
                       </td>
-                      <td>{run?.status || 'Not triggered'}</td>
+                      <td>{run?.status || emptyWorkflowState(workflow)}</td>
                       <td>{run?.conclusion || (run ? 'In progress' : '—')}</td>
                       <td>{run ? formatDate(run.createdAt) : '—'}</td>
                       <td>

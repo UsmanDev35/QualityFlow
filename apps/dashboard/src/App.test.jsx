@@ -57,9 +57,27 @@ function response(data, ok = true) {
 }
 
 function installConnectedApi() {
+  let batchDispatched = false
   vi.stubGlobal(
     'fetch',
     vi.fn(async (path, options = {}) => {
+      if (options.method === 'POST' && path === '/api/quality-checks/run-all') {
+        batchDispatched = true
+        return response({
+          id: 'batch-1',
+          branch: 'main',
+          sha: '1234567890abcdef',
+          finished: true,
+          items: [
+            {
+              file: 'ci.yml',
+              name: 'QualityFlow CI',
+              state: 'dispatch_error',
+              error: 'GitHub rejected dispatch',
+            },
+          ],
+        })
+      }
       if (options.method === 'POST') return response({ accepted: true }, true)
       const routes = {
         '/api/health': { status: 'ok' },
@@ -76,6 +94,12 @@ function installConnectedApi() {
           { id: 8, name: 'Running CI', path: '.github/workflows/matrix.yml', state: 'active' },
           { id: 9, name: 'Scheduled audit', path: '.github/workflows/audit.yml', state: 'active' },
         ],
+        '/api/workflow-readiness': {
+          azure: 'Configuration required',
+          selfHosted: 'Runner required',
+          dependabot: 'GitHub managed workflow',
+          attestation: 'Enable attestations first',
+        },
         '/api/branches?page=1': {
           items: [
             { name: 'main', sha: '1234567890abcdef' },
@@ -136,7 +160,18 @@ function installConnectedApi() {
       }
       if (String(path).startsWith('/api/runs?')) {
         const query = new URL(path, 'http://localhost').searchParams
-        const matching = runs.filter(
+        const updatedRuns = batchDispatched
+          ? [
+              {
+                ...runs[0],
+                id: 210,
+                createdAt: '2026-12-06T20:48:17Z',
+                url: 'https://github.com/UsmanDev35/QualityFlow/actions/runs/210',
+              },
+              ...runs,
+            ]
+          : runs
+        const matching = updatedRuns.filter(
           (run) =>
             (!query.has('head_sha') || run.sha === query.get('head_sha')) &&
             (!query.has('workflow_id') || String(run.workflowId) === query.get('workflow_id')) &&
@@ -167,6 +202,27 @@ afterEach(() => {
 })
 
 describe('QualityFlow dashboard integration', () => {
+  it('submits the selected branch and commit once and shows a real dispatch error', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    const button = await screen.findByRole('button', { name: 'Run All Quality Checks' })
+    await screen.findByLabelText('Filter commit')
+    await user.type(screen.getByLabelText('Local operator key'), 'local-operator-key-123')
+    await waitFor(() => expect(button.disabled).toBe(false))
+    await user.click(button)
+    await waitFor(() =>
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        '/api/quality-checks/run-all',
+        expect.objectContaining({ body: JSON.stringify({ branch: 'main', sha: '1234567890abcdef' }) }),
+      ),
+    )
+    expect(await screen.findByText('GitHub rejected dispatch')).toBeTruthy()
+    expect(screen.getByText(/Azure OIDC: Configuration required/)).toBeTruthy()
+    await waitFor(() =>
+      expect(document.querySelector('.workflow-table tbody tr').textContent).toMatch(/Dec (6|7), 2026/),
+    )
+    expect(document.querySelector('.workflow-table tbody tr').textContent).not.toMatch(/Dec 5, 2026/)
+  })
   it('loads live workflow, job, step, runner and artifact data through the API', async () => {
     const user = userEvent.setup()
     render(<App />)
@@ -183,7 +239,7 @@ describe('QualityFlow dashboard integration', () => {
     expect(runRow.textContent).toMatch(/AM|PM/)
 
     expect(await screen.findByText('GitHub Actions 14')).toBeTruthy()
-    await user.click(screen.getByText('2 steps'))
+    await user.click(screen.getByText('2/2 steps · 100%'))
     expect(screen.getByText('Run production build')).toBeTruthy()
     expect(screen.getByText('2,048 bytes')).toBeTruthy()
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/runs/110')
@@ -254,8 +310,8 @@ describe('QualityFlow dashboard integration', () => {
         '/api/workflows/7/dispatch',
         expect.objectContaining({
           method: 'POST',
-          headers: expect.objectContaining({ 'x-qualityflow-operator-key': key }),
-          body: JSON.stringify({ inputs: { suite: 'coverage' } }),
+          headers: expect.objectContaining({ 'x-qualityflow-operator-key-encoded': encodeURIComponent(key) }),
+          body: JSON.stringify({ inputs: { suite: 'coverage' }, branch: 'main', sha: '1234567890abcdef' }),
         }),
       ),
     )
@@ -268,7 +324,7 @@ describe('QualityFlow dashboard integration', () => {
         '/api/runs/110/rerun',
         expect.objectContaining({
           method: 'POST',
-          headers: { 'x-qualityflow-operator-key': key },
+          headers: { 'x-qualityflow-operator-key-encoded': encodeURIComponent(key) },
         }),
       ),
     )
@@ -280,7 +336,7 @@ describe('QualityFlow dashboard integration', () => {
         '/api/runs/111/cancel',
         expect.objectContaining({
           method: 'POST',
-          headers: { 'x-qualityflow-operator-key': key },
+          headers: { 'x-qualityflow-operator-key-encoded': encodeURIComponent(key) },
         }),
       ),
     )

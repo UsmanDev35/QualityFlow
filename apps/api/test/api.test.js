@@ -22,6 +22,26 @@ async function call(path, method = 'GET', body) {
 }
 
 describe('Task API', () => {
+  it('accepts a Unicode operator key through the encoded header', async () => {
+    const previous = process.env.QUALITYFLOW_OPERATOR_KEY
+    const key = 'local-operator-key-🔐’'
+    process.env.QUALITYFLOW_OPERATOR_KEY = key
+    try {
+      const accepted = await request(app)
+        .post('/api/quality-checks/run-all')
+        .set('x-qualityflow-operator-key-encoded', encodeURIComponent(key))
+        .send({})
+      expect(accepted.status).toBe(503) // Authorization passed; GitHub is not configured in this test.
+      const rejected = await request(app)
+        .post('/api/quality-checks/run-all')
+        .set('x-qualityflow-operator-key-encoded', encodeURIComponent('wrong-key'))
+        .send({})
+      expect(rejected.status).toBe(403)
+    } finally {
+      if (previous === undefined) delete process.env.QUALITYFLOW_OPERATOR_KEY
+      else process.env.QUALITYFLOW_OPERATOR_KEY = previous
+    }
+  })
   it('checks health, validation and persistent CRUD', async () => {
     expect((await call('/api/health')).status).toBe(200)
     expect((await call('/api/tasks')).json.data).toEqual([])
